@@ -10,8 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/google/uuid"
+	"github.com/TeamDiamond524/Chirpy/internal/auth"
 	"github.com/TeamDiamond524/Chirpy/internal/database"
+	"github.com/google/uuid"
 )
 
 func ReadinessHandler(res http.ResponseWriter, req *http.Request) {
@@ -77,7 +78,7 @@ func (a *apiConfig) GetChirpHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	RespondWithJSON(w, 201, chirp)
+	RespondWithJSON(w, 200, chirp)
 }
 
 func (a *apiConfig) CreateChirpHandler(w http.ResponseWriter, r *http.Request) {
@@ -170,19 +171,37 @@ func CleanBody(body string) string {
 
 func (a *apiConfig) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
     type userParam struct {
-        Email string `json:"email"`
+		Password string `json:"password"`
+        Email	 string `json:"email"`
     }
 
-    var email userParam
+    var ReqData userParam
     decoder := json.NewDecoder(r.Body)
 
-    if err := decoder.Decode(&email); err != nil {
+    if err := decoder.Decode(&ReqData); err != nil {
         fmt.Printf("Error while decoding json: %s\n", err)
         w.WriteHeader(400)
         return
     }
 
-    user, err := a.dbQueires.CreateUser(context.Background(), email.Email)
+	var createUserData database.CreateUserParams
+	var err error
+
+	if len(ReqData.Password) == 0 {
+		RespondWithError(w, 404, "Empty password")
+		return
+	}
+
+	createUserData.Email = ReqData.Email
+	createUserData.HashedPassword, err = auth.HashPassword(ReqData.Password)
+
+	if err != nil {
+		fmt.Printf("Error while hashing password: %v\n", err)
+		w.WriteHeader(404)
+		return
+	}
+
+    user, err := a.dbQueires.CreateUser(context.Background(), createUserData)
     if err != nil {
         fmt.Printf("Errorn while creating user: %s\n", err)
         w.WriteHeader(400)
@@ -199,4 +218,44 @@ func (a *apiConfig) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(201)
     w.Write(userData)
+}
+
+func (a *apiConfig) LoginHandler(w http.ResponseWriter, r *http.Request) {
+    type userParam struct {
+		Password string `json:"password"`
+        Email	 string `json:"email"`
+    }
+
+    var ReqData userParam
+    decoder := json.NewDecoder(r.Body)
+
+    if err := decoder.Decode(&ReqData); err != nil {
+        fmt.Printf("Error while decoding json: %s\n", err)
+        w.WriteHeader(400)
+        return
+    }
+
+
+	user, err := a.dbQueires.GetUser(context.Background(), ReqData.Email)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows){
+			RespondWithError(w, 404, "There is no user with that email")
+			return
+		}
+		fmt.Printf("Error while getting user data: %v\n", err)
+		return
+	}
+
+	matchingPwd, err := auth.CheckPasswordHash(ReqData.Password, user.HashedPassword)
+	if err != nil {
+		fmt.Printf("Error with checking hashed password: %v", err)
+		return
+	}
+
+	if !matchingPwd {
+		RespondWithError(w, 401, "Incorrect email or password")
+		return
+	}
+
+	RespondWithJSON(w, 200, user)
 }

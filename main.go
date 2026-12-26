@@ -40,10 +40,11 @@ func main() {
     mux.HandleFunc("GET /api/healthz", ReadinessHandler)
     mux.HandleFunc("GET /admin/metrics", apiCfg.MetricsHandler)
     mux.HandleFunc("POST /admin/reset",   apiCfg.ResetHandler)
-    mux.HandleFunc("POST /api/chirps/{chirpID}", apiCfg.GetChirpHandler)
     mux.HandleFunc("POST /api/chirps", apiCfg.CreateChirpHandler)
     mux.HandleFunc("GET /api/chirps", apiCfg.GetAllChirpsHandler)
+    mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.GetChirpHandler)
     mux.HandleFunc("POST /api/users", apiCfg.CreateUserHandler)
+    mux.HandleFunc("POST /api/login", apiCfg.LoginHandler)
 
     mux.Handle("/app/", http.StripPrefix("/app", apiCfg.middlewareMetricsInc(http.FileServer(http.Dir(".")))))
 
